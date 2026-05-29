@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quantum IDS Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <section class="hero-panel">
+      <div class="hero-copy">
+        <p class="eyebrow">Quantum Intrusion Detection System</p>
+        <h1>Analyze file risk in a clean, high-clarity dashboard.</h1>
+        <p class="subcopy">Upload a file, inspect pattern matches, entropy, and a confidence-driven verdict in one place.</p>
+      </div>
+
+      <div class="hero-stats" aria-label="system summary">
+        <div class="stat-pill">
+          <span class="stat-label">Threat model</span>
+          <strong class="stat-value">Quantum-aware</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Scoring</span>
+          <strong class="stat-value">Entropy + patterns</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Status</span>
+          <strong class="stat-value active">Live</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-grid">
+      <article class="panel panel-upload">
+        <div class="panel-header">
+          <div>
+            <p class="section-kicker">Input</p>
+            <h2>Upload & scan</h2>
+          </div>
+          <span class="panel-badge">Ready</span>
+        </div>
+
+        <p class="panel-copy">Choose a local file to analyze. The system checks suspicious commands, encoded blobs, and entropy anomalies.</p>
+
+        <div class="upload-box">
+          <label for="fileInput" class="upload-label">Select file</label>
+          <input type="file" id="fileInput">
+        </div>
+
+        <button id="scanBtn" class="primary-btn">Scan File</button>
+
+        <div class="help-list">
+          <div class="help-item">• Detects shell commands and malware-style payloads</div>
+          <div class="help-item">• Highlights encoded content and noisy binary patterns</div>
+          <div class="help-item">• Produces a risk-oriented verdict with clear indicators</div>
+        </div>
+      </article>
+
+      <article class="panel panel-result">
+        <div class="panel-header">
+          <div>
+            <p class="section-kicker">Result</p>
+            <h2>Detection summary</h2>
+          </div>
+          <span class="panel-badge muted">Awaiting scan</span>
+        </div>
+
+        <div id="result" class="result-card idle" aria-live="polite">
+          <div class="result-top">
+            <div>
+              <p class="result-title">No file scanned yet</p>
+              <p class="result-subtitle">Upload a file to begin analysis.</p>
+            </div>
+            <span class="result-status">Standby</span>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric-box">
+              <span class="metric-name">File</span>
+              <strong class="metric-value">—</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-name">Size</span>
+              <strong class="metric-value">—</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-name">Entropy</span>
+              <strong class="metric-value">—</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-name">Score</span>
+              <strong class="metric-value">—</strong>
+            </div>
+          </div>
+
+          <div class="indicator-box">
+            <div class="indicator-title">Indicators</div>
+            <div class="indicator-content">No indicators recorded yet.</div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    const suspiciousPatterns = [
+      /powershell|cmd\.exe|bash -c|sh -c|python -c|perl -e|eval\(|exec\(/i,
+      /rm\s+-rf|mkfs|dd if=|chmod\s+777|curl\s+http|wget\s+http|base64\s+-d/i,
+    ];
+
+    const resultBox = document.getElementById("result");
+
+    document.getElementById("scanBtn").addEventListener("click", async () => {
+      const fileInput = document.getElementById("fileInput");
+
+      if (!fileInput.files.length) {
+        resultBox.className = "result-card intrusion-card";
+        resultBox.innerHTML = `
+          <div class="result-top">
+            <div>
+              <p class="result-title">No file selected</p>
+              <p class="result-subtitle">Please choose a file before scanning.</p>
+            </div>
+            <span class="result-status danger">Action needed</span>
+          </div>
+          <div class="indicator-box">
+            <div class="indicator-title">Indicators</div>
+            <div class="indicator-content">No scan performed.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const text = await file.text();
+
+      const hits = [];
+      suspiciousPatterns.forEach((pattern) => {
+        if (pattern.test(text)) hits.push(pattern.toString());
+      });
+
+      const entropy = (() => {
+        const bytes = new TextEncoder().encode(text);
+        const freq = new Array(256).fill(0);
+        bytes.forEach((b) => freq[b]++);
+        let ent = 0;
+        const len = bytes.length || 1;
+        for (const count of freq) {
+          if (count === 0) continue;
+          const p = count / len;
+          ent -= p * Math.log2(p);
+        }
+        return ent;
+      })();
+
+      const score = hits.length * 20 + Math.min(40, entropy * 5);
+      const verdict = score >= 40 ? "intrusion detected" : "clean file";
+      const badgeClass = verdict === "intrusion detected" ? "danger" : "safe";
+      const cardClass = verdict === "intrusion detected" ? "intrusion-card" : "clean-card";
+
+      resultBox.className = `result-card ${cardClass}`;
+      resultBox.innerHTML = `
+        <div class="result-top">
+          <div>
+            <p class="result-title">${verdict}</p>
+            <p class="result-subtitle">Analyzed ${file.name}</p>
+          </div>
+          <span class="result-status ${badgeClass}">${verdict.includes("intrusion") ? "High risk" : "Stable"}</span>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric-box">
+            <span class="metric-name">File</span>
+            <strong class="metric-value">${file.name}</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-name">Size</span>
+            <strong class="metric-value">${file.size} bytes</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-name">Entropy</span>
+            <strong class="metric-value">${entropy.toFixed(2)}</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-name">Score</span>
+            <strong class="metric-value">${score.toFixed(2)}</strong>
+          </div>
+        </div>
+
+        <div class="indicator-box">
+          <div class="indicator-title">Indicators</div>
+          <div class="indicator-content">${hits.length ? hits.join("<br>") : "No strong indicators detected."}</div>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>
